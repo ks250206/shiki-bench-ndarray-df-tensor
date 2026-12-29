@@ -1,0 +1,102 @@
+import std.numpy as np
+
+fn checked_sum(a: Array[F64]) -> Result[F64, String] {
+  let mut v = 0.0
+  for i in 0..<a.len() {
+    let x = a[i]
+    if !x.is_finite() { return Err("non-finite element") }
+    v += x
+  }
+  if !v.is_finite() { return Err("non-finite element") }
+  Ok(v)
+}
+
+fn checked(x: F64) -> Result[F64, String] {
+  if x.is_finite() { Ok(x) } else { Err("non-finite element") }
+}
+
+fn result_sum(a: Array[F64]) -> Result[F64, String] {
+  let mut v = 0.0
+  for i in 0..<a.len() {
+    let x = checked(a[i])?
+    v += x
+  }
+  checked(v)
+}
+
+enum Kind { Sum, Mean, Largest, Smallest, Argmax }
+
+fn enum_sum(a: Array[F64], op: Kind) -> Result[F64, String] {
+  let mut v = 0.0
+  for i in 0..<a.len() {
+    let x = checked(a[i])?
+    if op == Sum { v += x }
+  }
+  checked(v)
+}
+
+fn stride_sum(a: Array[F64], base: Int, stride: Int, width: Int) -> Result[F64, String] {
+  let mut v = 0.0
+  for i in 0..<width {
+    let x = checked(a[base + i * stride])?
+    v += x
+  }
+  checked(v)
+}
+
+fn fused(a: Array[F64]) -> Result[F64, String] {
+  let mut v = 0.0
+  for i in 0..<a.len() {
+    let x = a[i] * a[i]
+    if !x.is_finite() { return Err("non-finite element") }
+    v += x
+  }
+  if !v.is_finite() { return Err("non-finite element") }
+  Ok(v)
+}
+
+fn loss50(p: Tensor[F32, 50, 50]) -> F64 { p.matmul(p).sum() }
+fn loss51(p: Tensor[F32, 51, 51]) -> F64 { p.matmul(p).sum() }
+
+async fn main() -> Result[Unit, String] effects { Console, Async, Clock } {
+  let a = Array.from_fn(16384, fn(i: Int) { (i % 7).to_f64() / 8.0 })
+  let x = np.array(a, [128, 128])?
+  let p = Tensor[F64, 128, 128](a)
+  let q = Tensor[F32, 50, 50](Array.filled(2500, 1.0))
+  let r = Tensor[F32, 51, 51](Array.filled(2601, 1.0))
+  for _ in 0..<11 {
+    let t0 = await Clock.monotonic_nanos()?
+    let y = np.multiply(x, x)?
+    let t1 = await Clock.monotonic_nanos()?
+    let v = np.values(np.sum(y, None)?)[0]
+    let t2 = await Clock.monotonic_nanos()?
+    let w = checked_sum(np.values(y))?
+    let t3 = await Clock.monotonic_nanos()?
+    let u = fused(a)?
+    let t4 = await Clock.monotonic_nanos()?
+    let z = np.matmul(x, x)?
+    let t5 = await Clock.monotonic_nanos()?
+    let s = np.values(np.sum(z, None)?)[0]
+    let t6 = await Clock.monotonic_nanos()?
+    let b = p.matmul(p).sum()
+    let t7 = await Clock.monotonic_nanos()?
+    let c = result_sum(np.values(y))?
+    let t8 = await Clock.monotonic_nanos()?
+    let e = enum_sum(np.values(y), Sum)?
+    let t9 = await Clock.monotonic_nanos()?
+    let f = stride_sum(np.values(y), 0, 1, 16384)?
+    let t10 = await Clock.monotonic_nanos()?
+    assert e == v && f == v
+    assert c == v
+    assert v == w && w == u && u == 3327.40625
+    assert s == b && b == 294844.28125
+    println([t1-t0, t2-t1, t3-t2, t4-t3, t5-t4, t6-t5, t7-t6, t8-t7, t9-t8, t10-t9])
+  }
+  let g = q.value_and_grad(loss50)?
+  assert g.0 == 125000.0 && g.1.data()[0] == 100.0
+  println(g.0)
+  let h = r.value_and_grad(loss51)?
+  assert h.0 == 132651.0 && h.1.data()[0] == 102.0
+  println(h.0)
+  Ok(())
+}

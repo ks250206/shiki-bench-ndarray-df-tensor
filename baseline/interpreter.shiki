@@ -1,0 +1,214 @@
+import std.numpy as np
+import std.data as data
+
+fn square32(p: Tensor[F32, 32, 32]) -> F64 { (p * p).sum() }
+fn mm32(p: Tensor[F32, 32, 32]) -> F64 { p.matmul(p).sum() }
+
+fn square128(p: Tensor[F32, 128, 128]) -> F64 { (p * p).sum() }
+fn mm128(p: Tensor[F32, 128, 128]) -> F64 { p.matmul(p).sum() }
+
+async fn main() -> Result[Unit, String] effects { Console, Async, Clock } {
+
+  for _ in 0..<1 {
+    let a = Array.from_fn(1024, fn(i: Int) { (i % 7).to_f64() / 8.0 })
+    let x = np.array(a, [32, 32])?
+    let p = Tensor[F32, 32, 32](a)
+    let df = data.frame([
+      data.Ints(data.series("key", Array.from_fn(10000, fn(i: Int) { i % 100 }))),
+      data.Floats(data.series("v", Array.from_fn(10000, fn(i: Int) { (i % 17).to_f64() })))
+    ])?
+
+    println("nd_square 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        
+        check += np.values(np.sum(np.multiply(x, x)?, None)?)[0]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("nd_mm 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        
+        check += np.values(np.sum(np.matmul(x, x)?, None)?)[0]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("group_mean 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        
+        check += data.group_mean(df, "key", "v")?.float_values("v")?[7]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("tensor_square 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        
+        check += (p * p).sum()
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("tensor_mm 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        
+        check += p.matmul(p).sum()
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("grad_square 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        let pair = p.value_and_grad(square32)?
+        check += pair.0 + pair.1.data()[2]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("grad_mm 32 3")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<3 {
+        let pair = p.value_and_grad(mm32)?
+        check += pair.0 + pair.1.data()[2]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+  }
+
+  for _ in 0..<1 {
+    let a = Array.from_fn(16384, fn(i: Int) { (i % 7).to_f64() / 8.0 })
+    let x = np.array(a, [128, 128])?
+    let p = Tensor[F32, 128, 128](a)
+    let df = data.frame([
+      data.Ints(data.series("key", Array.from_fn(100000, fn(i: Int) { i % 100 }))),
+      data.Floats(data.series("v", Array.from_fn(100000, fn(i: Int) { (i % 17).to_f64() })))
+    ])?
+
+    println("nd_square 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        
+        check += np.values(np.sum(np.multiply(x, x)?, None)?)[0]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("nd_mm 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        
+        check += np.values(np.sum(np.matmul(x, x)?, None)?)[0]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("group_mean 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        
+        check += data.group_mean(df, "key", "v")?.float_values("v")?[7]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("tensor_square 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        
+        check += (p * p).sum()
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("tensor_mm 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        
+        check += p.matmul(p).sum()
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("grad_square 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        let pair = p.value_and_grad(square128)?
+        check += pair.0 + pair.1.data()[2]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+
+    println("grad_mm 128 1")
+    for _ in 0..<11 {
+      let mut check = 0.0
+      let start = await Clock.monotonic_nanos()?
+      for _ in 0..<1 {
+        let pair = p.value_and_grad(mm128)?
+        check += pair.0 + pair.1.data()[2]
+      }
+      let elapsed = await Clock.monotonic_nanos()? - start
+      println(elapsed)
+      println(check)
+    }
+  }
+  Ok(())
+}
